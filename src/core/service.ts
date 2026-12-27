@@ -222,7 +222,7 @@ export class SocService {
 
   /** Gives the older sample alerts a believable history, so reports have something to measure. */
   private async sampleCasework(now: number) {
-    const rand = seededRandom(11);
+    const rand = seededRandom(3);
     const alerts = (await this.store.select("alerts", { eq: { origin: "simulated" }, order: { column: "last_seen", ascending: true } })).rows;
     for (const a of alerts) {
       const last = Date.parse(a.last_seen);

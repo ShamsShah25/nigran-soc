@@ -1,26 +1,41 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-ground: #10151c;
+  --color-panel: #161d26;
+  --color-raised: #1d2631;
+  --color-line: #2a3644;
+  --color-ink: #e4e9ef;
+  --color-soft: #a7b3c1;
+  --color-faint: #8593a3;
+  --color-accent: #4cc3b0;
+  --color-critical: #f25c60;
+  --color-high: #ec8a3c;
+  --color-medium: #ecd765;
+  --color-low: #7aabe0;
+  --color-good: #5fc27e;
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-sm: 3px;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+@layer base {
+  html { color-scheme: dark; background: var(--color-ground); }
+  body { background: var(--color-ground); color: var(--color-ink); font-size: 14px; line-height: 1.5; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  button, select, [role="button"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  dialog { margin: auto; color: inherit; }
+  dialog::backdrop { background: rgb(6 9 13 / 0.7); }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@layer components {
+  .btn { @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-sm border border-line bg-raised px-3 text-sm font-medium text-ink hover:border-faint disabled:opacity-50; }
+  .btn-primary { @apply border-accent bg-accent text-ground hover:border-accent hover:brightness-110; }
+  .field { @apply min-h-9 w-full rounded-sm border border-line bg-ground px-2.5 text-sm text-ink placeholder:text-faint; }
+  .panel { @apply min-w-0 rounded-sm border border-line bg-panel; }
+  .th { @apply whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-faint; }
+  .td { @apply px-3 py-2 align-top; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
