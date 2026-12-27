@@ -1,9 +1,9 @@
 import "server-only";
-import { ApiError } from "@/core/service";
+import { ApiError } from "@/core/types";
 
-/** Cookies are sent automatically, so a write must also come from this site. Bearer callers aren't affected. */
+/** Cookies are sent automatically, so a write must also come from this site. */
 export function assertSameOrigin(req: Request) {
-  if (req.method === "GET" || req.headers.get("authorization")) return;
+  if (req.method === "GET") return;
   const origin = req.headers.get("origin");
   if (!origin || new URL(origin).host !== req.headers.get("host")) throw new ApiError(403, "This request came from another site.");
 }

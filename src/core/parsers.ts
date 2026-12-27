@@ -1,10 +1,13 @@
-import { ACTIONS, LOG_SOURCES, type Action, type LogEvent, type LogSource } from "./types";
+import { lineId } from "./normalize";
+import { ACTIONS, LOG_SOURCES, type Action, type LogSource, type NewEvent } from "./types";
 
-export type ParsedEvent = Omit<LogEvent, "id" | "origin">;
+type ParsedEvent = NewEvent;
 export type ParseResult = { events: ParsedEvent[]; skipped: number; total: number };
 
-const base = (over: Partial<ParsedEvent> & Pick<ParsedEvent, "ts" | "source" | "action" | "message" | "raw">): ParsedEvent => ({
-  host: "unknown", user_name: null, src_ip: null, country: null, dest_port: null, domain: null, ...over,
+const base = (over: Partial<ParsedEvent> & Pick<ParsedEvent, "ts" | "source" | "action" | "message"> & { raw: string }): ParsedEvent => ({
+  source_id: lineId(`${over.ts} ${over.raw}`), origin: "import", severity: "informational", rule_id: null, rule_title: null, mitre: [], agent_id: null,
+  host: "unknown", user_name: null, src_ip: null, country: null, dest_ip: null, dest_port: null, domain: null,
+  process_name: null, file_path: null, file_hash: null, ...over, raw: { line: over.raw },
 });
 
 const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
@@ -56,7 +59,7 @@ function parseAccess(line: string): ParsedEvent | null {
   });
 }
 
-const text = (v: unknown, max = 200) => (typeof v === "string" && v ? v.slice(0, max) : typeof v === "number" ? String(v) : null);
+const text = (v: unknown, max = 200) => (typeof v === "string" && v ? v.replaceAll("\u0000", "").slice(0, max) : typeof v === "number" ? String(v) : null);
 
 /** Accepts this app's own field names. Unknown sources and actions are kept, but filed as "other". */
 export function normalizeJson(o: Record<string, unknown>, raw: string): ParsedEvent | null {
@@ -65,7 +68,7 @@ export function normalizeJson(o: Record<string, unknown>, raw: string): ParsedEv
   const port = Number(o.dest_port);
   return base({
     ts: new Date(time).toISOString(),
-    source: LOG_SOURCES.includes(o.source as LogSource) ? (o.source as LogSource) : "endpoint",
+    source: LOG_SOURCES.includes(o.source as LogSource) ? (o.source as LogSource) : "other",
     action: ACTIONS.includes(o.action as Action) ? (o.action as Action) : "other",
     host: text(o.host) ?? "unknown",
     user_name: text(o.user_name ?? o.user),
@@ -82,7 +85,7 @@ export function parseLogs(content: string, now = new Date()): ParseResult {
   const lines = content.split(/\r?\n/).filter((l) => l.trim());
   const events: ParsedEvent[] = [];
   for (const full of lines) {
-    const line = full.slice(0, 2000);
+    const line = full.replaceAll("\u0000", "").slice(0, 4000);
     let event: ParsedEvent | null = null;
     if (line.startsWith("{")) {
       try { event = normalizeJson(JSON.parse(line), line); } catch { /* counted as skipped */ }

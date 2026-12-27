@@ -1,5 +1,10 @@
 import type { Indicator, LogEvent, Severity } from "./types";
 
+/**
+ * Correlation rules: patterns across several events. Wazuh 5 judges each event alone, so an SSH brute force
+ * arrives as a run of low-severity findings. These rules are what turn that run into one alert.
+ */
+
 const MIN = 60_000;
 
 export type Rule = {

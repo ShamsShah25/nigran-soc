@@ -1,4 +1,4 @@
 import { respond } from "@/server/http";
-import { requireSession } from "@/server/session";
+import { requireActor } from "@/server/session";
 
-export const GET = () => respond(async () => (await requireSession()).actor);
+export const GET = () => respond(requireActor);
