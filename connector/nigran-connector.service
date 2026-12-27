@@ -1,0 +1,22 @@
+[Unit]
+Description=Sends Wazuh findings to Nigran SOC
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/nigran-connector.env
+ExecStart=/usr/bin/python3 /opt/nigran-connector/nigran_connector.py
+Restart=always
+RestartSec=15
+DynamicUser=yes
+StateDirectory=nigran-connector
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
