@@ -3,69 +3,57 @@
 import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { can, type Permission } from "@/core/permissions";
-import type { Actor, OriginFilter } from "@/core/service";
-import { PERSONAS, demoRequest } from "./demo";
+import { ORIGINS, type Actor, type Origin } from "@/core/types";
 
-type DemoRole = keyof typeof PERSONAS;
-type Prefs = { mode: "demo" | "account"; role: DemoRole; origin: OriginFilter };
-const DEFAULTS: Prefs = { mode: "account", role: "admin", origin: "all" };
-const KEY = "nigran-prefs";
+export type OriginFilter = Origin | "all";
+const KEY = "nigran-origin";
 
-let prefs: Prefs | null = null;
+let origin: OriginFilter | null = null;
 const listeners = new Set<() => void>();
-const read = (): Prefs => {
-  if (prefs) return prefs;
-  try { prefs = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { prefs = DEFAULTS; }
-  return prefs!;
+const readOrigin = (): OriginFilter => {
+  if (origin) return origin;
+  try { const v = localStorage.getItem(KEY); origin = ORIGINS.includes(v as Origin) ? (v as Origin) : "all"; } catch { origin = "all"; }
+  return origin;
 };
-function write(next: Partial<Prefs>) {
-  prefs = { ...read(), ...next };
-  try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* kept in memory */ }
+function setOrigin(next: OriginFilter) {
+  origin = next;
+  try { localStorage.setItem(KEY, next); } catch { /* kept in memory */ }
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 export class RequestError extends Error { constructor(public status: number, message: string) { super(message); } }
 
-async function serverRequest(method: string, path: string, body?: unknown) {
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/${path}`, { method, ...(body !== undefined && { body: JSON.stringify(body), headers: { "content-type": "application/json" } }) });
   } catch { throw new RequestError(0, "Can't reach the server. Check your connection and try again."); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new RequestError(res.status, data.error ?? "The server returned an error.");
+  if (!res.ok) throw new RequestError(res.status, data.error ?? data.message ?? (res.status === 429 ? "Too many attempts. Wait a minute, then try again." : "The server returned an error."));
   return data;
 }
 
 type Toast = { id: number; text: string; bad: boolean };
-type Session = Prefs & {
-  mounted: boolean; set: typeof write; actor: Actor | null; loading: boolean; error: RequestError | null;
-  request: (method: string, path: string, body?: unknown) => Promise<unknown>;
+type Session = {
+  origin: OriginFilter; setOrigin: typeof setOrigin; actor: Actor | null; loading: boolean; error: RequestError | null; retry: () => void;
   toasts: Toast[]; toast: (text: string, bad?: boolean) => void;
 };
 const Context = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const p = useSyncExternalStore(subscribe, read, () => DEFAULTS);
-  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  const chosen = useSyncExternalStore(subscribe, readOrigin, () => "all" as const);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const account = useSWR<Actor, RequestError>(mounted && p.mode === "account" ? "session" : null, () => serverRequest("GET", "session"), {
-    shouldRetryOnError: false, revalidateOnFocus: false,
-  });
+  const account = useSWR<Actor, RequestError>("session", () => request<Actor>("GET", "session"), { shouldRetryOnError: false, revalidateOnFocus: true });
   const toast = useCallback((text: string, bad = false) => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, text, bad }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), bad ? 8000 : 4500);
   }, []);
-  const request = useCallback(
-    (method: string, path: string, body?: unknown) => (p.mode === "demo" ? demoRequest(p.role, method, path, body) : serverRequest(method, path, body)),
-    [p.mode, p.role],
-  );
+  const { data, error, isLoading, mutate } = account;
   const value = useMemo<Session>(() => ({
-    ...p, mounted, set: write, request, toasts, toast,
-    actor: p.mode === "demo" ? PERSONAS[p.role] : account.data ?? null,
-    loading: !mounted || (p.mode === "account" && account.isLoading), error: account.error ?? null,
-  }), [p, mounted, request, toasts, toast, account.data, account.isLoading, account.error]);
+    origin: chosen, setOrigin, toasts, toast, actor: error?.status === 401 ? null : data ?? null, loading: isLoading, error: error ?? null, retry: () => { void mutate(); },
+  }), [chosen, toasts, toast, data, error, isLoading, mutate]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -77,22 +65,23 @@ export function useSession() {
 
 export const useCan = (p: Permission) => { const { actor } = useSession(); return !!actor && can(actor.role, p); };
 
-export function useApi<T>(path: string | null) {
-  const { mode, role, actor, request } = useSession();
-  return useSWR<T, Error>(path && actor ? [mode, mode === "demo" ? role : actor.id, path] : null, () => request("GET", path!) as Promise<T>, {
-    keepPreviousData: true, refreshInterval: mode === "demo" ? 0 : 120_000, revalidateOnFocus: false,
+/** Loads data and keeps it fresh. Polling stops while the tab is hidden, so an unattended tab costs nothing. */
+export function useApi<T>(path: string | null, seconds = 60) {
+  const { actor } = useSession();
+  return useSWR<T, Error>(path && actor ? [actor.id, path] : null, () => request<T>("GET", path!), {
+    keepPreviousData: true, refreshInterval: seconds * 1000, revalidateOnFocus: true, focusThrottleInterval: 10_000,
   });
 }
 
 /** Runs a change, says what happened, then refreshes everything on screen. */
 export function useAction() {
-  const { request, toast } = useSession();
+  const { toast } = useSession();
   const { mutate } = useSWRConfig();
   const [busy, setBusy] = useState(false);
   const run = useCallback(async <T,>(method: string, path: string, body: unknown, done: string | ((r: T) => string)) => {
     setBusy(true);
     try {
-      const result = (await request(method, path, body)) as T;
+      const result = await request<T>(method, path, body);
       toast(typeof done === "string" ? done : done(result));
       await mutate((k) => Array.isArray(k));
       return result;
@@ -100,6 +89,6 @@ export function useAction() {
       toast(e instanceof Error ? e.message : "That didn't work.", true);
       return null;
     } finally { setBusy(false); }
-  }, [request, toast, mutate]);
+  }, [toast, mutate]);
   return { run, busy };
 }

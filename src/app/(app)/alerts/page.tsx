@@ -10,9 +10,9 @@ import { useApi, useSession } from "@/lib/session";
 export default function Alerts() {
   const { origin } = useSession(), f = useFilters(), { name } = usePeople();
   const page = Number(f.get("page")) || 1, id = f.get("id");
-  const query = new URLSearchParams({ origin, page: String(page), q: f.get("q"), severity: f.get("severity"), status: f.get("status"), rule: f.get("rule") });
-  const { data, error, mutate } = useApi<{ rows: Alert[]; total: number; pages: number }>(`alerts?${query}`);
-  const filtered = ["q", "severity", "status", "rule"].some((k) => f.get(k));
+  const query = new URLSearchParams({ origin, page: String(page), q: f.get("q"), severity: f.get("severity"), status: f.get("status"), rule: f.get("rule"), agent: f.get("agent") });
+  const { data, error, mutate } = useApi<{ rows: Alert[]; total: number; pages: number }>(`alerts?${query}`, 15);
+  const filtered = ["q", "severity", "status", "rule", "agent"].some((k) => f.get(k));
   return (
     <>
       <PageHead title="Alerts" />
@@ -20,8 +20,8 @@ export default function Alerts() {
         <Search name="Search alerts" placeholder="Search user, IP or host" value={f.get("q")} onChange={(q) => f.set({ q })} />
         <Select name="Severity" value={f.get("severity")} onChange={(severity) => f.set({ severity })} options={[["", "Any severity"], ...SEVERITIES.map((s): [string, string] => [s, label(s)])]} />
         <Select name="Status" value={f.get("status")} onChange={(status) => f.set({ status })} options={[["", "Any status"], ["open", "New or investigating"], ...ALERT_STATUSES.map((s): [string, string] => [s, label(s)])]} />
-        <Select name="Detection" value={f.get("rule")} onChange={(rule) => f.set({ rule })} options={[["", "Any detection"], ...RULES.map((r): [string, string] => [r.id, r.short])]} />
-        {filtered && <button className="btn" onClick={() => f.set({ q: null, severity: null, status: null, rule: null })}>Clear filters</button>}
+        <Select name="Detection" value={f.get("rule")} onChange={(rule) => f.set({ rule })} options={[["", "Any detection"], ...RULES.map((r): [string, string] => [r.id, r.short]), ...(f.get("rule") && !RULES.some((r) => r.id === f.get("rule")) ? [[f.get("rule"), data?.rows[0]?.title ?? "Wazuh rule"] as [string, string]] : [])]} />
+        {filtered && <button className="btn" onClick={() => f.set({ q: null, severity: null, status: null, rule: null, agent: null })}>Clear filters</button>}
       </div>
       {error ? <Failed error={error} retry={() => mutate()} /> : !data ? <Loading /> : (
         <div className="panel">
@@ -37,7 +37,7 @@ export default function Alerts() {
                   <td className="td max-md:inline-block max-md:py-0.5"><OriginTag origin={a.origin} /></td>
                   <td className="td whitespace-nowrap text-soft tabular-nums max-md:block max-md:py-0.5">{stamp(a.last_seen)}</td>
                 </tr>))}</tbody></table></div>
-          ) : <Empty title={filtered ? "No alerts match these filters" : "No alerts yet"}>{filtered ? "Clear a filter to see more." : "Import logs, or run a simulation from Detections."}</Empty>}
+          ) : <Empty title={filtered ? "No alerts match these filters" : "No alerts yet"}>{filtered ? "Clear a filter to see more." : "Alerts appear once a Wazuh collector is connected or a log file is imported."}</Empty>}
           <Pager page={page} pages={data.pages} total={data.total} noun="alerts" onPage={(p) => f.set({ page: String(p) })} />
         </div>
       )}

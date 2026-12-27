@@ -2,7 +2,7 @@
 
 import { RankedBars, StackedBars } from "@/components/charts";
 import { Empty, Failed, Loading, PageHead, Panel, Select, SEVERITY_COLOR, useFilters } from "@/components/ui";
-import type { SocService } from "@/core/service";
+import type { SocService } from "@/server/service";
 import { SEVERITIES } from "@/core/types";
 import { dayMonth, downloadCsv, duration, label, number } from "@/lib/format";
 import { useApi, useSession } from "@/lib/session";
@@ -28,10 +28,10 @@ export default function Reports() {
           <dl className="panel grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6">{metrics!.map(([t, v]) => <div key={t} className="flex flex-col justify-between px-4 py-3"><dt className="text-soft">{t}</dt><dd className="text-xl font-semibold tabular-nums">{v}</dd></div>)}</dl>
           <Panel title="Alerts per day by severity"><StackedBars x="day" data={data.daily} format={dayMonth} summary="Alerts per day, stacked by severity" series={SEVERITIES.filter((s) => data.by_severity[s]).map((s) => ({ key: s, name: `${label(s)} (${data.by_severity[s]})`, color: SEVERITY_COLOR[s] }))} /></Panel>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {([["Alerts by detection", data.by_rule.map((r) => ({ key: r.rule_id, name: r.name, count: r.count }))], ["Alerts by status", data.by_status], ["Incidents by status", data.incidents_by_status], ["Incidents by priority", data.incidents_by_priority]] as [string, { key: string; name?: string; count: number }[]][]).map(([t, rows]) => (
+            {([["Alerts by detection", data.by_rule.map((r) => ({ key: r.key, name: r.name, count: r.count }))], ["Alerts by status", data.by_status], ["Incidents by status", data.incidents_by_status], ["Incidents by priority", data.incidents_by_priority]] as [string, { key: string; name?: string; count: number }[]][]).map(([t, rows]) => (
               <Panel key={t} title={t}>{rows.length ? <RankedBars rows={rows.map((r) => ({ ...r, name: r.name ?? label(r.key) }))} /> : <Empty title="None in this period" />}</Panel>))}
           </div>
-          <p className="max-w-[80ch] text-soft">Time to acknowledge runs from an alert&apos;s last event to the first status change or assignment. Time to resolve runs from the same event until the alert is closed.{origin !== "collected" && " Sample alerts have made-up handling times."}</p>
+          <p className="max-w-[80ch] text-soft">Time to acknowledge runs from when an alert was raised to its first status change, assignment or severity change. Time to resolve runs until it was closed. Incident figures cover all data.</p>
         </div>)}
     </>
   );

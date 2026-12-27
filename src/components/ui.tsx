@@ -3,7 +3,7 @@
 import { CircleAlert, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
-import type { Origin, Profile, Severity } from "@/core/types";
+import type { AgentStatus, EventSeverity, Origin, Profile, Severity } from "@/core/types";
 import { label } from "@/lib/format";
 import { useApi } from "@/lib/session";
 
@@ -12,7 +12,10 @@ export const SEVERITY_COLOR: Record<Severity, string> = {
 };
 
 /** Each severity has its own shape as well as its own colour. */
-export function SeverityIcon({ severity, size = 12 }: { severity: Severity; size?: number }) {
+export function SeverityIcon({ severity, size = 12 }: { severity: EventSeverity | "unrated"; size?: number }) {
+  if (severity === "informational" || severity === "unrated") {
+    return <svg width={size} height={size} viewBox="0 0 12 12" fill="none" stroke="var(--color-faint)" strokeWidth="1.5" aria-hidden className="shrink-0"><circle cx="6" cy="6" r="4" /></svg>;
+  }
   const shape = {
     critical: <path d="M4 0h4l4 4v4l-4 4H4L0 8V4z" />, high: <path d="M6 .5 12 11.5H0z" />,
     medium: <path d="M6 0l6 6-6 6-6-6z" />, low: <circle cx="6" cy="6" r="4.5" />,
@@ -20,7 +23,7 @@ export function SeverityIcon({ severity, size = 12 }: { severity: Severity; size
   return <svg width={size} height={size} viewBox="0 0 12 12" fill={SEVERITY_COLOR[severity]} aria-hidden className="shrink-0">{shape}</svg>;
 }
 
-export const SeverityTag = ({ severity }: { severity: Severity }) => (
+export const SeverityTag = ({ severity }: { severity: EventSeverity | "unrated" }) => (
   <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><SeverityIcon severity={severity} />{label(severity)}</span>
 );
 
@@ -32,7 +35,14 @@ export const StatusTag = ({ status }: { status: string }) => (
 );
 
 export const OriginTag = ({ origin }: { origin: Origin }) => (
-  <span className={`inline-block whitespace-nowrap rounded-sm border px-1.5 text-xs ${origin === "simulated" ? "border-dashed border-faint text-soft" : "border-accent text-accent"}`}>{label(origin)}</span>
+  <span className={`inline-block whitespace-nowrap rounded-sm border px-1.5 text-xs ${origin === "import" ? "border-dashed border-faint text-soft" : "border-accent text-accent"}`}>{origin === "import" ? "Imported" : "Wazuh"}</span>
+);
+
+const AGENT: Record<AgentStatus, [string, string]> = {
+  active: ["bg-good", "Active"], disconnected: ["bg-critical", "Disconnected"], pending: ["bg-medium", "Pending"], never_connected: ["border border-faint", "Never connected"],
+};
+export const AgentTag = ({ status }: { status: AgentStatus }) => (
+  <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span aria-hidden className={`size-2 rounded-full ${AGENT[status][0]}`} />{AGENT[status][1]}</span>
 );
 
 export function PageHead({ title, children, note }: { title: string; note?: string; children?: React.ReactNode }) {
@@ -86,7 +96,7 @@ export function Search({ name, value, onChange, placeholder }: { name: string; v
 export function Pager({ page, pages, total, noun, onPage }: { page: number; pages: number; total: number; noun: string; onPage: (p: number) => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-soft">
-      <span aria-live="polite">{total.toLocaleString("en-US")} {noun}</span>
+      <span aria-live="polite">{total.toLocaleString("en-US")} {total === 1 ? noun.replace(/ies$/, "y").replace(/s$/, "") : noun}</span>
       {pages > 1 && <div className="flex items-center gap-2"><button className="btn" disabled={page <= 1} onClick={() => onPage(page - 1)}>Newer</button><span>Page {page} of {pages}</span><button className="btn" disabled={page >= pages} onClick={() => onPage(page + 1)}>Older</button></div>}
     </div>
   );
