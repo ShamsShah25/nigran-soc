@@ -2,6 +2,8 @@
 
 A security operations workspace. It takes in logs, runs nine detection rules over them, and gives a team the tools to triage alerts, work incidents, look up indicators and report on the results. *Nigran* is Urdu for "one who keeps watch".
 
+**Live demo:** https://nigran-soc.vercel.app (no account needed)
+
 ![Overview page with open alerts, a timeline of detections and event volume](docs/dashboard.png)
 
 ## What is real and what is simulated
